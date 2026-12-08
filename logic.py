@@ -211,3 +211,19 @@ def tekstualni_prikaz(stanje):
     oznaka = {NEUTRALNO: " ", P1: "*", P2: "o"}
     red_u_tekst = lambda red: " ".join(map(lambda p: f"{p.boja+1:>2}{oznaka[p.vlasnik]}",red))
     return "\n".join(map(red_u_tekst, stanje.tabla))
+
+def odigraj_potez(stanje, boja:int):
+    igrac = stanje.na_potezu
+    novi_region = region(stanje, igrac) | polja_koja_osvaja(stanje, boja)
+    n = stanje.n
+
+    def novo_polje(i, j):
+        return Polje(boja, igrac) if (i, j) in novi_region else stanje.tabla[i][j]
+
+    tabla = tuple(map(lambda i: tuple(map(lambda j: novo_polje(i, j), range(n))), range(n)))
+    return Stanje(n, stanje.k, tabla, protivnik(igrac))
+
+def naredna_stanja(stanje):
+    if proveri_kraj(stanje)[0]:
+        return ()
+    return tuple(map(lambda b: (b, odigraj_potez(stanje, b)), dozvoljeni_potezi(stanje)))
