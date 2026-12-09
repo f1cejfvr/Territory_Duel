@@ -80,6 +80,7 @@ class EkranPodesavanja(ttk.Frame):
         self.k = tk.StringVar(value="8")
         self.prvi_igrac = tk.IntVar(value=L.P1)
         self.prvi_igra = tk.StringVar(value=L.COVEK)
+        self.protiv_racunara = tk.BooleanVar(value=False)
         self.greska = tk.StringVar()
 
         ttk.Label(self, text="Territory Duel", style="Naslov.TLabel").grid(
@@ -102,20 +103,35 @@ class EkranPodesavanja(ttk.Frame):
         ttk.Radiobutton(self, text="P2 (beli, dole-desno)", variable=self.prvi_igrac, value=L.P2).grid(
             row=4, column=2, sticky="w", padx=(12, 0), pady=(12, 4))
 
-        ttk.Label(self, text="Ko igra prvi:").grid(row=5, column=0, sticky="w", pady=4)
-        ttk.Radiobutton(self, text="Covek", variable=self.prvi_igra, value=L.COVEK).grid(row=5, column=1, sticky="w", padx=(12, 0))
-        ttk.Radiobutton(self, text="Racunar", variable=self.prvi_igra, value=L.RACUNAR).grid(row=5, column=2, sticky="w", padx=(12, 0))
+        ttk.Label(self, text="Nacin igre:").grid(row=5, column=0, sticky="w", pady=4)
+        ttk.Radiobutton(self, text="Covek - covek", variable=self.protiv_racunara, value=False,
+                        command=self.osvezi_izbor).grid(row=5, column=1, sticky="w", padx=(12, 0))
+        ttk.Radiobutton(self, text="Covek - racunar", variable=self.protiv_racunara, value=True,
+                        command=self.osvezi_izbor).grid(row=5, column=2, sticky="w", padx=(12, 0))
 
-        ttk.Button(self, text="Zapocni igru", command=self.zapocni).grid(row=6, column=0, sticky="w", pady=(18, 4))
+        ttk.Label(self, text="Ko igra prvi:").grid(row=6, column=0, sticky="w", pady=4)
+        self.rb_covek = ttk.Radiobutton(self, text="Covek", variable=self.prvi_igra, value=L.COVEK)
+        self.rb_covek.grid(row=6, column=1, sticky="w", padx=(12, 0))
+        self.rb_racunar = ttk.Radiobutton(self, text="Racunar", variable=self.prvi_igra, value=L.RACUNAR)
+        self.rb_racunar.grid(row=6, column=2, sticky="w", padx=(12, 0))
+        self.osvezi_izbor()
+
+        ttk.Button(self, text="Zapocni igru", command=self.zapocni).grid(row=7, column=0, sticky="w", pady=(18, 4))
         ttk.Label(self, textvariable=self.greska, foreground=GRESKA, wraplength=480).grid(
-            row=7, column=0, columnspan=3, sticky="w")
+            row=8, column=0, columnspan=3, sticky="w")
 
-        ttk.Separator(self).grid(row=8, column=0, columnspan=3, sticky="ew", pady=14)
+        ttk.Separator(self).grid(row=9, column=0, columnspan=3, sticky="ew", pady=14)
         ttk.Label(self, text="Prikaz primera:", style="Jako.TLabel").grid(
-            row=9, column=0, columnspan=3, sticky="w", pady=(0, 6))
+            row=10, column=0, columnspan=3, sticky="w", pady=(0, 6))
         primeni(lambda ip: ttk.Button(self, text=ip[1][0],
                                       command=lambda: self.primer(ip[1][1])).grid(
-            row=10 + ip[0], column=0, columnspan=3, sticky="w", pady=2), enumerate(PRIMERI))
+            row=11 + ip[0], column=0, columnspan=3, sticky="w", pady=2), enumerate(PRIMERI))
+
+    def osvezi_izbor(self):
+        # "Ko igra prvi" ima smisla samo kad se igra protiv racunara
+        stanje = "normal" if self.protiv_racunara.get() else "disabled"
+        self.rb_covek.config(state=stanje)
+        self.rb_racunar.config(state=stanje)
 
 
     def zapocni(self):
@@ -125,7 +141,11 @@ class EkranPodesavanja(ttk.Frame):
             return
         prvi = self.prvi_igrac.get()
         stanje = L.napravi_pocetno_stanje(n, k, prvi)
-        self.app.prikazi_igru(stanje, L.podesi_igrace(prvi, self.prvi_igra.get()))
+        if self.protiv_racunara.get():
+            igraci = L.podesi_igrace(prvi, self.prvi_igra.get())
+        else:
+            igraci = {L.P1: L.COVEK, L.P2: L.COVEK}
+        self.app.prikazi_igru(stanje, igraci)
 
     def primer(self, napravi):
         self.app.prikazi_igru(napravi(), {L.P1: L.COVEK, L.P2: L.COVEK})
@@ -184,7 +204,7 @@ class EkranIgre(ttk.Frame):
         red.pack(anchor="w")
         self.unos = ttk.Entry(red, width=18)
         self.unos.pack(side="left")
-        self.unos.bind("<Return>", lambda _: self.unos_iz_polja)
+        self.unos.bind("<Return>", lambda _: self.unos_iz_polja())
         self.dugme = ttk.Button(red, text="Izaberi", command=self.unos_iz_polja)
         self.dugme.pack(side="left", padx=(8, 0))
         self.lbl_poruka = ttk.Label(p, wraplength=w, justify="left")
@@ -313,16 +333,23 @@ class EkranIgre(ttk.Frame):
             self.izabrana = None
             self.prikazi_poruku(greska, GRESKA)
             self.crtaj()
+            self.unesi_potez(boja)
             return
-        self.unesi_potez(boja)
+
 
     def unesi_potez(self, boja):
         if self.unos_blokiran():
             return
-        ispravan, poruka = L.proveri_potez(self.stanje, boja)
-        self.izabrana = boja if ispravan else None
-        if ispravan:
-            self.prikazi_poruku(f"Ispravan potez: {poruka}\nPolja koja osvaja su uokvirena na tabli", USPEH)
-        else:
+
+        novo_stanje, poruka = L.odigraj_potez(self.stanje, boja)
+
+        if novo_stanje is None:
             self.prikazi_poruku(f"Neispravan potez: {poruka}", GRESKA)
-        self.crtaj()
+            return
+
+
+        self.stanje = novo_stanje
+        self.izabrana = None
+        self.unos.delete(0, "end")
+        self.osvezi()
+        self.prikazi_poruku(poruka, USPEH)

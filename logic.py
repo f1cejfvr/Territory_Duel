@@ -1,5 +1,6 @@
 import random
 from collections import namedtuple
+from selectors import SelectSelector
 
 NEUTRALNO = 0
 NERESENO = 0
@@ -211,3 +212,41 @@ def tekstualni_prikaz(stanje):
     oznaka = {NEUTRALNO: " ", P1: "*", P2: "o"}
     red_u_tekst = lambda red: " ".join(map(lambda p: f"{p.boja+1:>2}{oznaka[p.vlasnik]}",red))
     return "\n".join(map(red_u_tekst, stanje.tabla))
+
+
+def primeni_potez(stanje,boja):
+    igrac=stanje.na_potezu
+    noviRegion= region(stanje,igrac) | polja_koja_osvaja(stanje,boja)
+
+    redovi=[]
+
+    for i in range(0,stanje.n):
+        red=[]
+        for j in range(0,stanje.n):
+            if(i,j) in noviRegion:
+                red.append(Polje(boja,igrac))
+            else:
+                red.append(stanje.tabla[i][j])
+        redovi.append(tuple(red))
+
+    return stanje._replace(tabla=tuple(redovi),na_potezu=protivnik(igrac))
+
+def odigraj_potez(stanje,boja):
+    ispravan, poruka = proveri_potez(stanje,boja)
+    if not ispravan:
+        return None,poruka
+    # osvoji polja
+    return primeni_potez(stanje,boja), poruka
+
+def sva_naredna_stanja(stanje):
+
+    if proveri_kraj(stanje)[0]:
+        return ()
+    lista= dozvoljeni_potezi(stanje)
+    stanja= []
+    for boja in lista:
+        stanja.append((boja,primeni_potez(stanje,boja)))
+    return tuple(stanja)
+
+
+
